@@ -1,14 +1,23 @@
 flowchart TD
-  Start[Landing Page]
-  SignUpPage[Sign Up Page]
-  SignInPage[Sign In Page]
-  AuthAPI[Authentication API Endpoint]
-  DashboardPage[Dashboard Page]
-  Start -->|Select Sign Up| SignUpPage
-  Start -->|Select Sign In| SignInPage
-  SignUpPage -->|Submit Credentials| AuthAPI
-  SignInPage -->|Submit Credentials| AuthAPI
-  AuthAPI -->|Success| DashboardPage
-  AuthAPI -->|Error| SignUpPage
-  AuthAPI -->|Error| SignInPage
-  DashboardPage -->|Click Logout| Start
+    Start[Start] --> SignIn[Sign In Or Sign Up]
+    SignIn --> Auth[Authenticate User]
+    Auth --> RoleCheck{Check User Role}
+    RoleCheck -->|Taxpayer| WPPortal[WP Portal Dashboard]
+    RoleCheck -->|Admin| AdminPortal[Admin Portal Dashboard]
+    WPPortal --> WPViewSPPT[View Tax Bills]
+    WPPortal --> WPViewPayment[View Payment History]
+    WPPortal --> WPServiceForm[Submit Service Request]
+    WPViewSPPT --> WPPay[Initiate Payment]
+    WPPay --> PaymentGateway[Process Payment]
+    PaymentGateway --> PaymentNotification[Receive Payment Notification]
+    PaymentNotification --> WPPortal
+    AdminPortal --> ManageTP[Manage Taxpayers]
+    AdminPortal --> ManagePO[Manage Property Objects]
+    AdminPortal --> CalcEngine[Run Tax Calculation Engine]
+    CalcEngine --> GenerateSPPT[Generate eSPPT]
+    GenerateSPPT --> AdminPortal
+    AdminPortal --> Reconcile[Reconcile Payments]
+    AdminPortal --> Reports[View Reports And Analytics]
+    WPServiceForm --> AdminPortal
+    WPPortal --> Logout[Logout]
+    AdminPortal --> Logout

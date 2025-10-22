@@ -1,117 +1,81 @@
-# Project Requirements Document: codeguide-starter
-
----
+# Project Requirements Document (PRD)
 
 ## 1. Project Overview
 
-The **codeguide-starter** project is a boilerplate web application that provides a ready-made foundation for any web project requiring secure user authentication and a post-login dashboard. It sets up the common building blocks—sign-up and sign-in pages, API routes to handle registration and login, and a simple dashboard interface driven by static data. By delivering this skeleton, it accelerates development time and ensures best practices are in place from day one.
+The PBB-P2 Mamberamo Raya Application is a full-stack, web-based platform designed to modernize and streamline the management of the Pajak Bumi dan Bangunan Perdesaan dan Perkotaan (PBB-P2) in Mamberamo Raya Regency. It addresses the current challenges of manual, paper-based tax processes by providing taxpayers (Wajib Pajak) with an intuitive portal for viewing and paying their property taxes, and tax administrators (Administrator Pajak, Pejabat Penilai, Pimpinan Daerah) with robust tools for data management, reporting, and compliance. By consolidating user registration, tax calculation, SPPT generation, payment collection, and GIS-enabled spatial analysis into one system, this platform aims to increase transparency, reduce errors, and accelerate revenue collection.
 
-This starter kit is being built to solve the friction developers face when setting up repeated common tasks: credential handling, session management, page routing, and theming. Key objectives include: 1) delivering a fully working authentication flow (registration & login), 2) providing a gated dashboard area upon successful login, 3) establishing a clear, maintainable project structure using Next.js and TypeScript, and 4) demonstrating a clean theming approach with global and section-specific CSS. Success is measured by having an end-to-end login journey in under 200 lines of code and zero runtime type errors.
-
----
+The key objectives are to deliver a Minimum Viable Product (MVP) that covers core CRUD operations, the tax calculation engine, SPPT generation, and online payment integration. Success will be measured by: 1) seamless onboarding of taxpayers with NIK verification, 2) accurate automated tax assessments (`PBB Terutang = Tarif × (NJOP – NJOPTKP)`), 3) reliable payment processing via Virtual Account and QRIS, and 4) secure, role-based access to both public and administrative dashboards. A secondary objective is to lay the technical groundwork for advanced features—like GIS mapping, executive dashboards, and multi-phase self-service workflows—that can be incrementally added in later releases.
 
 ## 2. In-Scope vs. Out-of-Scope
 
-### In-Scope (Version 1)
-- User registration (sign-up) form with validation
-- User login (sign-in) form with validation
-- Next.js API routes under `/api/auth/route.ts` handling:
-  - Credential validation
-  - Password hashing (e.g., bcrypt)
-  - Session creation or JWT issuance
-- Protected dashboard pages under `/dashboard`:
-  - `layout.tsx` wrapping dashboard content
-  - `page.tsx` rendering static data from `data.json`
-- Global application layout in `/app/layout.tsx`
-- Basic styling via `globals.css` and `dashboard/theme.css`
-- TypeScript strict mode enabled
+**In-Scope (Version 1 / MVP):**
+- User registration and login with NIK verification via Dukcapil API.
+- Role-Based Access Control (RBAC) for Wajib Pajak, Administrator Pajak, Pejabat Penilai, Pimpinan Daerah.
+- Taxpayer portal (WP Portal): dashboard showing outstanding bills, payment history, SPPT downloads.
+- Admin portal: CRUD interfaces for Wajib Pajak and Objek Pajak, tax calculation engine, SPPT generation & download.
+- Online payment integration with Midtrans or Xendit (Virtual Account, QRIS).
+- Containerized deployment using Docker & docker-compose.
+- Basic data models: WajibPajak, ObjekPajak, SPPT, Pembayaran, ZonaNilaiTanah.
+- Core unit tests for tax calculation logic.
 
-### Out-of-Scope (Later Phases)
-- Integration with a real database (PostgreSQL, MongoDB, etc.)
-- Advanced authentication flows (password reset, email verification, MFA)
-- Role-based access control (RBAC)
-- Multi-tenant or white-label theming
-- Unit, integration, or end-to-end testing suites
-- CI/CD pipeline and production deployment scripts
-
----
+**Out-of-Scope (Future Phases):**
+- Full GIS integration (PostGIS + interactive Leaflet maps).
+- Advanced self-service forms (e.g., ownership change, new object registration) and approval workflows.
+- Executive KPI dashboards with real-time analytics.
+- Migration from Next.js API Routes to a separate NestJS backend.
+- Multi-language support and advanced accessibility features.
+- Bulk data import/export tools for legacy systems.
 
 ## 3. User Flow
 
-A new visitor lands on the root URL and sees a welcome page with options to **Sign Up** or **Sign In**. If they choose Sign Up, they fill in their email, password, and hit “Create Account.” The form submits to `/api/auth/route.ts`, which hashes the password, creates a new user session or token, and redirects them to the dashboard. If any input is invalid, an inline error message explains the issue (e.g., “Password too short”).
+A new taxpayer visits the WP Portal, clicks **Sign Up**, and enters their personal data and NIK. The system verifies the NIK against the Dukcapil API in real time. Upon successful verification, the user sets a password and chooses two-factor authentication. They are then redirected to their personal dashboard, where they see a summary of their current tax obligations, any overdue payments, and recent payment history. A clearly labeled sidebar offers links to **View SPPT**, **Make Payment**, and **Account Settings**.
 
-Once authenticated, the user is taken to the `/dashboard` route. Here they see a sidebar or header defined by `dashboard/layout.tsx`, and the main panel pulls in static data from `data.json`. They can log out (if that control is present), but otherwise their entire session is managed by server-side cookies or tokens. Returning users go directly to Sign In, submit credentials, and upon success they land back on `/dashboard`. Any unauthorized access to `/dashboard` redirects back to Sign In.
-
----
+An administrator logs into the Admin Portal using elevated credentials. They land on an overview dashboard showing key metrics: pending service requests, total revenue realized this month, and queue lengths. From the left navigation, they select **Manage Taxpayers** to create, read, update, or delete records. Next, they select **Calculate Taxes** to run the automated mass assessment job. When assessments complete, they can generate SPPT documents in bulk and review payment statuses in **Reconciliation**. Throughout, RBAC ensures each role only sees the functions they’re permitted to use.
 
 ## 4. Core Features
 
-- **Sign-Up Page (`/app/sign-up/page.tsx`)**: Form fields for email & password, client-side validation, POST to `/api/auth`.
-- **Sign-In Page (`/app/sign-in/page.tsx`)**: Form fields for email & password, client-side validation, POST to `/api/auth`.
-- **Authentication API (`/app/api/auth/route.ts`)**: Handles both registration and login based on HTTP method, integrates password hashing (bcrypt) and session or JWT logic.
-- **Global Layout (`/app/layout.tsx` + `globals.css`)**: Shared header, footer, and CSS resets across all pages.
-- **Dashboard Layout (`/app/dashboard/layout.tsx` + `dashboard/theme.css`)**: Sidebar or top nav for authenticated flows, section-specific styling.
-- **Dashboard Page (`/app/dashboard/page.tsx`)**: Reads `data.json`, renders it as cards or tables.
-- **Static Data Source (`/app/dashboard/data.json`)**: Example dataset to demo dynamic rendering.
-- **TypeScript Configuration**: `tsconfig.json` with strict mode and path aliases (if any).
-
----
+- **Authentication & RBAC**: Secure sign-up/sign-in flows; NIK verification; JWT-based sessions; roles for taxpayers and multiple admin levels.
+- **Tax Calculation Engine**: Implements formula `PBB Terutang = Tarif × (NJOP – NJOPTKP)` as a reusable service with unit tests.
+- **SPPT Generation**: Batch and individual generation of electronic tax bills in PDF format.
+- **Payment Integration**: Connect to Midtrans/Xendit for Virtual Account and QRIS payments; webhook handling for real-time status updates.
+- **Taxpayer Dashboard**: Summary cards, outstanding amount, payment history table, SPPT download links.
+- **Admin Dashboard**: Revenue charts, request queues, reconciliation tables, mass assessment controls.
+- **Database Layer**: PostgreSQL with Drizzle ORM; core entities WajibPajak, ObjekPajak (with geometry placeholder), SPPT, Pembayaran.
+- **API Endpoints**: Next.js API Routes for authentication, taxpayer operations, admin operations, payment webhooks.
+- **Containerization**: Dockerfile and docker-compose for local and production environments.
 
 ## 5. Tech Stack & Tools
 
-- **Framework**: Next.js (App Router) for file-based routing, SSR/SSG, and API routes.
-- **Language**: TypeScript for type safety.
-- **UI Library**: React 18 for component-based UI.
-- **Styling**: Plain CSS via `globals.css` (global reset) and `theme.css` (sectional styling). Can easily migrate to CSS Modules or Tailwind in the future.
-- **Backend**: Node.js runtime provided by Next.js API routes.
-- **Password Hashing**: bcrypt (npm package).
-- **Session/JWT**: NextAuth.js or custom JWT logic (to be decided in implementation).
-- **IDE & Dev Tools**: VS Code with ESLint, Prettier extensions. Optionally, Cursor.ai for AI-assisted coding.
-
----
+- **Frontend**: Next.js 15 (App Router), React, TypeScript, shadcn/ui, Tailwind CSS.
+- **Backend**: Next.js API Routes (Node.js, TypeScript); plan to migrate to NestJS in the future.
+- **Database**: PostgreSQL; Drizzle ORM; PostGIS extension planned.
+- **Integrations**: Dukcapil API (NIK verification), Midtrans/Xendit SDKs.
+- **Deployment & DevOps**: Docker, docker-compose; environment variables via .env files.
+- **IDE & Plugins**: VS Code, optional Cursor AI for pair programming, Windsurf for file navigation.
+- **Testing**: Jest for unit tests; supertest for API route tests.
 
 ## 6. Non-Functional Requirements
 
-- **Performance**: Initial page load under 200 ms on a standard broadband connection. API responses under 300 ms.
-- **Security**:
-  - HTTPS only in production.
-  - Proper CORS, CSRF protection for API routes.
-  - Secure password storage (bcrypt with salt).
-  - No credentials or secrets checked into version control.
-- **Scalability**: Structure must support adding database integration, caching layers, and advanced auth flows without rewiring core app.
-- **Usability**: Forms should give real-time feedback on invalid input. Layout must be responsive (mobile > 320 px).
-- **Maintainability**: Code must adhere to TypeScript strict mode. Linting & formatting enforced by ESLint/Prettier.
-
----
+- **Performance**: Page load times under 2 seconds; API response times under 200 ms for standard queries.
+- **Security**: OWASP Top 10 compliance; HTTPS enforced; JWT secrets stored securely; environment variables not committed.
+- **Scalability**: Horizontal scaling via stateless API containers; database pooling and read replicas.
+- **Usability**: Responsive design for desktop and mobile; WCAG AA accessibility baseline.
+- **Reliability**: 99.9% uptime SLA; automatic retries on transient errors for external API calls.
+- **Maintainability**: Type-safe code; modular folder structure; comprehensive tests and lint rules.
 
 ## 7. Constraints & Assumptions
 
-- **No Database**: Dashboard uses only `data.json`; real database integration is deferred.
-- **Node Version**: Requires Node.js >= 14.
-- **Next.js Version**: Built on Next.js 13+ App Router.
-- **Authentication**: Assumes availability of bcrypt or NextAuth.js at implementation time.
-- **Hosting**: Targets serverless or Node.js-capable hosting (e.g., Vercel, Netlify).
-- **Browser Support**: Modern evergreen browsers; no IE11 support required.
-
----
+- **Constraints**: Dukcapil API rate limits; payment gateway sandbox vs. production differences; initial lack of PostGIS in MVP.
+- **Assumptions**: Docker and PostgreSQL are available in the deployment environment; Dukcapil and payment credentials will be provided; future NestJS license and hosting are planned.
 
 ## 8. Known Issues & Potential Pitfalls
 
-- **Static Data Limitation**: `data.json` is only for demo. A real API or database will be needed to avoid stale data.
-  *Mitigation*: Define a clear interface for data fetching so swapping to a live endpoint is trivial.
-
-- **Global CSS Conflicts**: Using global styles can lead to unintended overrides.
-  *Mitigation*: Plan to migrate to CSS Modules or utility-first CSS in Phase 2.
-
-- **API Route Ambiguity**: Single `/api/auth/route.ts` handling both sign-up and sign-in could get complex.
-  *Mitigation*: Clearly branch on HTTP method (`POST /register` vs. `POST /login`) or split into separate files.
-
-- **Lack of Testing**: No test suite means regressions can slip in.
-  *Mitigation*: Build a minimal Jest + React Testing Library setup in an early iteration.
-
-- **Error Handling Gaps**: Client and server must handle edge cases (network failures, malformed input).
-  *Mitigation*: Define a standard error response schema and show user-friendly messages.
+- **API Rate Limits**: Dukcapil may throttle excessive NIK verification calls—implement local caching and exponential backoff.
+- **Data Migration**: Extending the schema to include PostGIS may require migrations—plan and test database migrations carefully.
+- **Payment Webhooks**: Network failures can lead to missed callback events—store webhook payloads and implement retry logic.
+- **Role Creep**: RBAC misconfiguration could expose admin features to taxpayers—define explicit permission matrices and enforce via middleware.
+- **Future Backend Split**: Migrating from Next.js API routes to NestJS may introduce API contract changes—version your endpoints and use feature toggles.
 
 ---
 
-This PRD should serve as the single source of truth for the AI model or any developer generating the next set of technical documents: Tech Stack Doc, Frontend Guidelines, Backend Structure, App Flow, File Structure, and IDE Rules. It contains all functional and non-functional requirements with no ambiguity, enabling seamless downstream development.
+This PRD provides a clear, unambiguous foundation for the AI model to generate detailed technical documents and guides for building the PBB-P2 Mamberamo Raya Application.  
