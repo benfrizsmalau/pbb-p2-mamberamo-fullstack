@@ -1,179 +1,225 @@
 # Backend Structure Document
 
-This document outlines the backend architecture, hosting, and infrastructure for the **codeguide-starter** project. It uses plain language so anyone can understand how the backend is set up and how it supports the application.
-
 ## 1. Backend Architecture
 
-- **Framework and Design Pattern**
-  - We use **Next.js API Routes** to handle all server-side logic. These routes live alongside the frontend code in the same repository, making development and deployment simpler.
-  - The backend follows a **layered pattern**:
-    1. **API Layer**: Receives requests (login, registration, data fetch).  
-    2. **Service Layer**: Contains the core business logic (user validation, password hashing).  
-    3. **Data Access Layer**: Talks to the database via a simple ORM (e.g., Prisma or TypeORM).
+This section describes how the backend is organized, the frameworks and patterns it uses, and how it ensures the system can grow, stay clean, and run fast.
 
+- **Framework & Pattern**
+  - Next.js 15 with API Routes handles HTTP requests, business logic, and database access in a single project.
+  - Drizzle ORM provides a type-safe way to interact with PostgreSQL, reducing runtime errors.
+  - We follow a **modular service pattern**: business logic (tax calculations, external API calls) is isolated from routing and data access.
 - **Scalability**
-  - Stateless API routes can scale horizontally—new instances can spin up on demand.  
-  - We can add caching or a message queue (e.g., Redis or RabbitMQ) without changing the core code.
-
+  - Stateless API Routes make it easy to spin up multiple instances behind a load balancer.
+  - The code can migrate to a dedicated NestJS service later for even finer-grained modules.
 - **Maintainability**
-  - Code for each feature is grouped by route (authentication, dashboard).  
-  - A service layer separates complex logic from request handling.
-
+  - Clear folder structure separates concerns (authentication, integrations, tax engine).
+  - TypeScript everywhere ensures consistent types from database models to API responses.
 - **Performance**
-  - Lightweight Node.js handlers keep response times low.  
-  - Future use of database connection pooling and Redis for caching repeated queries.
+  - Server-Side Rendering (SSR) for public pages caches rendered pages for faster load times.
+  - Drizzle ORM compiles optimized SQL queries under the hood.
 
 ## 2. Database Management
 
-- **Database Choice**
-  - We recommend **PostgreSQL** for structured data and reliable transactions.  
-  - In-memory caching can be added later with **Redis** for session tokens or frequently read data.
+This section explains which database systems we use, how data is organized, and important practices to keep data safe and consistent.
 
-- **Data Storage and Access**
-  - Use an ORM like **Prisma** or **TypeORM** to map JavaScript/TypeScript objects to database tables.
-  - Connection pooling ensures efficient use of database connections under load.
-  - Migrations track schema changes over time, keeping development, staging, and production in sync.
-
-- **Data Practices**
-  - Passwords are never stored in plain text—they are salted and hashed with **bcrypt** before saving.
-  - All outgoing data is typed and validated to prevent malformed records.
+- **Database Technology**
+  - PostgreSQL (relational SQL database)
+  - PostGIS extension for geospatial data (land parcels, building footprints)
+- **Data Organization**
+  - Core entities: WajibPajak (taxpayer), ObjekPajak (tax object), SPPT (tax bill), Pembayaran (payment record), ZonaNilaiTanah (land value zone)
+  - Reference tables for master data: tax rates, geographic zones, user roles
+  - Geometry fields use PostGIS types (`geometry(Point, 4326)`, `geometry(Polygon, 4326)`)
+- **Data Access**
+  - Drizzle ORM defines tables and relationships in a central schema file.
+  - Migration scripts manage schema changes over time.
+- **Best Practices**
+  - Use transactions for multi-step operations (e.g., creating a bill and recording payment).
+  - Indexes on common query fields (user ID, geographic zone, SPPT status).
+  - Connection pooling via environment settings to optimize database connections.
 
 ## 3. Database Schema
 
-### Human-Readable Format
+Below is a human-readable summary of the main tables. A sample SQL schema follows for key entities.
 
-- **Users**
-  - **id**: Unique identifier  
-  - **email**: User’s email address (unique)  
-  - **password_hash**: Securely hashed password  
-  - **created_at**: Account creation timestamp
+### Human-Readable Tables
 
-- **Sessions**
-  - **id**: Unique session record  
-  - **user_id**: Links to a user  
-  - **token**: Random string for authentication  
-  - **expires_at**: When the token stops working  
-  - **created_at**: When the session was created
+- **Users (WajibPajak & Admin Users)**
+  - id (primary key)
+  - username, email, password_hash
+  - role (taxpayer, admin, evaluator, regional head)
+  - related audit fields (created_at, updated_at)
 
-- **DashboardItems** *(optional for dynamic data)*
-  - **id**: Unique record  
-  - **title**: Item title  
-  - **content**: Item details  
-  - **created_at**: When the item was added
+- **Objek Pajak (Tax Object)**
+  - id, owner_id (ref to Users)
+  - address, land_area, building_area
+  - location (PostGIS geometry)
+  - zone_id (ref to ZonaNilaiTanah)
 
-### SQL Schema (PostgreSQL)
+- **Zona Nilai Tanah (Land Value Zone)**
+  - id, name, value_per_m2
+  - geometry area for the zone
+
+- **SPPT (Tax Bill)**
+  - id, objek_id (ref to Objek Pajak)
+  - year, njop, njoptkp, tax_rate
+  - amount_due, due_date, status
+
+- **Pembayaran (Payments)**
+  - id, sppt_id (ref to SPPT)
+  - paid_amount, paid_at, payment_method
+  - transaction_reference
+
+### SQL Schema Sample (PostgreSQL)
+
 ```sql
 -- Users table
+type enum_user_role AS ENUM ('taxpayer', 'admin', 'evaluator', 'regional_head');
 CREATE TABLE users (
   id SERIAL PRIMARY KEY,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  username TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role enum_user_role NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Sessions table
-CREATE TABLE sessions (
+-- Land Value Zones
+CREATE TABLE zona_nilai_tanah (
   id SERIAL PRIMARY KEY,
-  user_id INT REFERENCES users(id) ON DELETE CASCADE,
-  token VARCHAR(255) UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  name TEXT NOT NULL,
+  value_per_m2 NUMERIC NOT NULL,
+  area geometry(Polygon, 4326)
 );
 
--- Dashboard items table
-CREATE TABLE dashboard_items (
+-- Tax Objects
+CREATE TABLE objek_pajak (
   id SERIAL PRIMARY KEY,
-  title TEXT NOT NULL,
-  content TEXT,
-  created_at TIMESTAMPTZ DEFAULT now()
+  owner_id INTEGER REFERENCES users(id),
+  address TEXT NOT NULL,
+  land_area NUMERIC NOT NULL,
+  building_area NUMERIC,
+  location geometry(Point, 4326),
+  zone_id INTEGER REFERENCES zona_nilai_tanah(id)
+);
+
+-- Tax Bills (SPPT)
+CREATE TABLE sppt (
+  id SERIAL PRIMARY KEY,
+  objek_id INTEGER REFERENCES objek_pajak(id),
+  year INTEGER NOT NULL,
+  njop NUMERIC NOT NULL,
+  njoptkp NUMERIC NOT NULL,
+  tax_rate NUMERIC NOT NULL,
+  amount_due NUMERIC NOT NULL,
+  due_date DATE NOT NULL,
+  status TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Payments
+CREATE TABLE pembayaran (
+  id SERIAL PRIMARY KEY,
+  sppt_id INTEGER REFERENCES sppt(id),
+  paid_amount NUMERIC NOT NULL,
+  paid_at TIMESTAMPTZ DEFAULT NOW(),
+  payment_method TEXT NOT NULL,
+  transaction_ref TEXT
 );
 ```  
 
 ## 4. API Design and Endpoints
 
-- **Approach**: We follow a **RESTful** style, grouping related endpoints under `/api` directories.
+This section outlines how the frontend and backend talk to each other and which API paths are available.
 
-- **Key Endpoints**
-  - `POST /api/auth/register`  
-    • Accepts `{ email, password }`  
-    • Creates a new user and issues a session token  
-  - `POST /api/auth/login`  
-    • Accepts `{ email, password }`  
-    • Verifies credentials and returns a session token  
-  - `POST /api/auth/logout`  
-    • Invalidates the session token on the server  
-  - `GET /api/dashboard/data`  
-    • Requires a valid session  
-    • Returns user-specific data or dashboard items  
-
-- **Communication**
-  - Frontend sends JSON requests; backend replies with JSON and appropriate HTTP status codes.  
-  - Protected routes check for a valid session token (in cookies or Authorization header).
+- **Approach**: RESTful API Routes in Next.js
+- **Authentication**
+  - POST `/api/auth/signup` – create a new user (taxpayer or admin)
+  - POST `/api/auth/login` – sign in and receive a JWT
+- **User Management**
+  - GET `/api/users/me` – current user profile
+  - GET `/api/users/:id` – admin-only: fetch any user
+- **Tax Object (ObjekPajak)**
+  - GET `/api/objects` – list objects owned by the user
+  - POST `/api/objects` – create a new tax object
+  - PUT `/api/objects/:id` – update object details
+- **SPPT (Tax Bills)**
+  - GET `/api/sppt` – list bills for current user
+  - POST `/api/sppt/generate` – admin-only: generate bills for a year
+  - GET `/api/sppt/:id` – fetch bill details
+- **Payments**
+  - POST `/api/payments` – record a payment (webhook support)
+  - GET `/api/payments` – list payments for current user
+- **Integrations**
+  - GET `/api/integrations/dukcapil/verify?nik=...` – verify NIK
+  - POST `/api/integrations/payment-gateway/webhook` – receive payment notifications
 
 ## 5. Hosting Solutions
 
-- **Cloud Provider**:  
-  - **Vercel** (recommended) offers seamless Next.js deployments, auto-scaling, and built-in CDN.  
-  - Alternatively, **Netlify** or any Node.js-capable host will work.
+Here we cover where the backend runs and why we chose these environments.
 
+- **Cloud Provider**: DigitalOcean, AWS, or local government cloud
+- **Containerization**: Docker + Docker Compose for consistent dev, staging, production
 - **Benefits**
-  - **Reliability**: Global servers and failover across regions.  
-  - **Scalability**: Auto-scale serverless functions based on traffic.  
-  - **Cost-Effectiveness**: Pay-per-use model means low cost for small projects.
+  - **Reliability**: Managed database and VM failover options
+  - **Scalability**: Easy to add more API server instances behind a load balancer
+  - **Cost-effectiveness**: Pay-as-you-go instances and database plans
 
 ## 6. Infrastructure Components
 
-- **Load Balancer**
-  - Provided by the hosting platform—distributes API requests across function instances.
+This section explains the supporting pieces that make the backend fast and responsive.
 
-- **CDN (Content Delivery Network)**
-  - Vercel’s global edge network caches static assets (CSS, JS, images) for faster page loads.
-
+- **Load Balancer** (e.g., AWS ELB or DigitalOcean Load Balancer)
+  - Distributes incoming traffic across multiple API server instances
 - **Caching**
-  - **Redis** (optional) for session storage or caching dashboard queries to reduce database load.
-
-- **Object Storage**
-  - For file uploads or backups, integrate with AWS S3 or similar services.
-
-- **Message Queue**
-  - In future, use **RabbitMQ** or **Kafka** for background tasks (e.g., email notifications).
+  - In-memory cache (Redis) for repeated queries: user sessions, tax rates
+- **Content Delivery Network (CDN)**
+  - Serve static assets and SSR page fragments closer to users (e.g., Cloudflare)
+- **Message Queue** (optional for future)
+  - RabbitMQ or AWS SQS for offloading heavy tasks (mass bill generation)
+- **Reverse Proxy**
+  - NGINX or Traefik to handle SSL termination and route requests to containers
 
 ## 7. Security Measures
 
+We follow industry best practices to protect data and comply with regulations.
+
 - **Authentication & Authorization**
-  - Passwords hashed with **bcrypt** and salted.  
-  - Session tokens stored in secure, HttpOnly cookies or Authorization headers.  
-  - Protected endpoints verify tokens before proceeding.
-
+  - JWT-based authentication
+  - Role-Based Access Control (RBAC) to restrict endpoints by user role
 - **Data Encryption**
-  - **HTTPS/TLS** encrypts data in transit.  
-  - Database connections use SSL to encrypt data between the app and the database.
-
+  - HTTPS/TLS for all network traffic
+  - At-rest encryption for database disks (offered by cloud provider)
 - **Input Validation**
-  - Every incoming request is validated (e.g., valid email format, password length) to prevent SQL injection or other attacks.
-
-- **Web Security Best Practices**
-  - Enable **CORS** policies to limit allowed origins.  
-  - Use **CSRF tokens** or same-site cookies to prevent cross-site requests.  
-  - Set secure headers with **Helmet** or a similar middleware.
+  - Schema validation on request bodies using a library like Zod
+- **Secrets Management**
+  - Environment variables (`.env`) for JWT secrets, database credentials, API keys
+- **Audit Logs**
+  - Record critical operations (bill generation, payments, user role changes)
+- **Compliance**
+  - Follow local data privacy rules for taxpayer information
 
 ## 8. Monitoring and Maintenance
 
-- **Performance Monitoring**
-  - Integrate **Sentry** or **LogRocket** for real-time crash reporting and performance tracing.  
-  - Use Vercel’s built-in analytics to track request latencies and error rates.
+To keep the system healthy and up-to-date, we use several tools and practices.
 
-- **Logging**
-  - Structured logs (JSON) for all API requests and errors, shipped to a log management service like **Datadog** or **Logflare**.
-
-- **Health Checks**
-  - Define a `/health` endpoint that returns a 200 status if the service is up and the database is reachable.
-
-- **Maintenance Strategies**
-  - Automated migrations run on deploy to keep the database schema up to date.  
-  - Scheduled dependency audits and security scans (e.g., `npm audit`).
-  - Regular backups of the database (daily or weekly depending on usage).
+- **Monitoring**
+  - Prometheus + Grafana or Datadog for metrics (CPU, memory, response times)
+  - Application logs shipped to Elasticsearch or a managed logging service
+- **Alerts**
+  - Set up alerts for high error rates, slow responses, or database connection issues
+- **Maintenance**
+  - Scheduled database backups (daily full, hourly incremental)
+  - Automated tests (unit tests for tax engine, integration tests for endpoints)
+  - Dependency updates via automated tools (Dependabot)
 
 ## 9. Conclusion and Overall Backend Summary
 
-The backend for **codeguide-starter** is built on Next.js API Routes and Node.js, paired with PostgreSQL for data and optional Redis for caching. It follows a clear layered architecture that keeps code easy to maintain and extend. With RESTful endpoints for authentication and data, secure practices like password hashing and HTTPS, and hosting on Vercel for scalability and global performance, this setup meets the project’s goals for a fast, secure, and developer-friendly foundation. Future enhancements—such as background job queues, advanced monitoring, or richer data models—can be added without disrupting the core structure.
+The backend of this PBB-P2 system is built on modern, proven technologies designed for reliability, security, and performance. By combining Next.js API Routes with PostgreSQL (and PostGIS), Drizzle ORM, and Docker, we have a solid platform that:
+
+- Scales horizontally behind a load balancer
+- Keeps data safe with RBAC and encryption
+- Delivers fast responses via caching and SSR
+- Integrates easily with external services like Dukcapil and payment gateways
+
+As we move forward, we can evolve this setup into a dedicated NestJS microservice architecture, add advanced analytics, and further optimize performance. This backend foundation aligns with our project goals of creating a transparent, efficient, and user-friendly tax management platform for Mamberamo Raya.
